@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Voice to Text</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        max-width: 700px;
+        margin: 60px auto;
+        padding: 0 20px;
+        background: #fafafa;
+        color: #222;
+    }
+    h2 { font-weight: 600; margin-bottom: 4px; }
+    .subtitle { color: #888; margin-bottom: 30px; font-size: 14px; }
+
+    .input-bar {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 14px;
+        padding: 12px;
+    }
+    #resultText {
+        flex: 1;
+        border: none;
+        outline: none;
+        resize: none;
+        font-size: 15px;
+        font-family: inherit;
+        min-height: 24px;
+        max-height: 200px;
+        padding: 6px 4px;
+    }
+    .icon-btn {
+        border: none;
+        background: #f0f0f0;
+        border-radius: 50%;
+        width: 42px;
+        height: 42px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 18px;
+        transition: background 0.15s;
+        flex-shrink: 0;
+    }
+    .icon-btn:hover { background: #e4e4e4; }
+    .icon-btn.recording {
+        background: #ff4d4f;
+        color: white;
+        animation: pulse 1.2s infinite;
+    }
+    .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(255,77,79,0.5); }
+        70% { box-shadow: 0 0 0 10px rgba(255,77,79,0); }
+        100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); }
+    }
+
+    #status {
+        font-size: 13px;
+        color: #999;
+        margin-top: 10px;
+        min-height: 18px;
+    }
+</style>
+</head>
+<body>
+
+<h2>🎙️ Voice to Text</h2>
+<div class="subtitle">Click the mic, speak, click again to stop and transcribe</div>
+
+<div class="input-bar">
+    <textarea id="resultText" rows="1" placeholder="Transcribed text will appear here..." readonly></textarea>
+    <button id="micBtn" class="icon-btn" title="Click to start/stop recording">🎤</button>
+</div>
+<div id="status"></div>
+
+<script>
+const micBtn = document.getElementById("micBtn");
+const resultText = document.getElementById("resultText");
+const status = document.getElementById("status");
+
+let mediaRecorder, chunks = [], isRecording = false;
+
+micBtn.addEventListener("click", async () => {
+    if (!isRecording) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = async () => {
+            const blob = new Blob(chunks, { type: "audio/webm" });
+            const formData = new FormData();
+            formData.append("audio", blob, "recording.webm");
+
+            status.innerText = "Transcribing...";
+            micBtn.disabled = true;
+
+            try {
+                const res = await fetch("/transcribe", { method: "POST", body: formData });
+                const data = await res.json();
+                if (data.text) {
+                    resultText.value = (resultText.value ? resultText.value + " " : "") + data.text;
+                    status.innerText = "Transcribed successfully";
+                } else {
+                    status.innerText = "Error: " + (data.error || "transcription failed");
+                }
+            } catch (err) {
+                status.innerText = "Error: " + err.message;
+            }
+            micBtn.disabled = false;
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+        micBtn.classList.add("recording");
+        micBtn.innerText = "⏹";
+        status.innerText = "Recording... click again to stop";
+    } else {
+        mediaRecorder.stop();
+        isRecording = false;
+        micBtn.classList.remove("recording");
+        micBtn.innerText = "🎤";
+    }
+});
+</script>
+
+</body>
+</html>
